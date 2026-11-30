@@ -1,8 +1,10 @@
-# Keep Presence
+# Keep Presence (Wayland edition)
 
 This program **moves the mouse** or presses a key when it detects that you are **away** from your computer.
 
 It does nothing if you are using your computer, making it useful for **tricking your machine into thinking you are still using it**.
+
+This fork of [carrot69/keep-presence](https://github.com/carrot69/keep-presence) works on **Wayland** (tested target: Kubuntu 26.04 with KDE Plasma) as well as on X11.
 
 ## Demo
 
@@ -10,62 +12,47 @@ It does nothing if you are using your computer, making it useful for **tricking 
 
 ## Table of Contents
 
-- [Install from Pypi](#install-from-pypi)
-- [Install with Snap](#install-with-snap)
-- [Manual installation](#manual-installation)
+- [How it works](#how-it-works)
+- [Installation (Kubuntu / Ubuntu)](#installation-kubuntu--ubuntu)
 - [Optional arguments](#optional-arguments)
 - [FAQ](#faq)
     - [Does it work on Wayland?](#does-it-work-on-wayland)
+    - [Is reading /dev/input safe?](#is-reading-devinput-safe)
     - [How can I stop the program after a certain amount of time?](#how-can-i-stop-the-program-after-a-certain-amount-of-time)
     - [Launch Keep-Presence on Startup](#launch-keep-presence-on-startup)
 - [Supporting the project](#supporting-the-project)
 
-# Install from Pypi
+# How it works
+
+Wayland does not let normal programs read the global mouse position or inject input, which is why the
+original pynput-based version could not work there. This version works at the Linux kernel input level instead:
+
+- **Idle detection:** it watches your real keyboards, mice, touchpads and touchscreens (`/dev/input/event*`)
+  and only remembers *when* the last event happened. What you type is never stored or logged.
+- **Actions:** it creates a virtual input device through `/dev/uinput`. The compositor (KWin on KDE)
+  sees its events as coming from a real mouse/keyboard, so the session idle timer, the screen locker and
+  apps that track your presence all see activity.
+
+# Installation (Kubuntu / Ubuntu)
 
 ```
-python3 -m pip install keep_presence
-```
-https://pypi.org/project/keep-presence/
+git clone https://github.com/JulenDuran/keep-presence-wayland.git
 
+cd keep-presence-wayland
 
-### Run
-
-```
-keep-presence
-
-# or
-
-python3 -m keep_presence
+./install-wayland.sh
 ```
 
-# Install with Snap
+`install-wayland.sh` needs `sudo` once. It:
+
+1. installs `python3-evdev` from apt,
+2. loads the `uinput` kernel module now and at every boot,
+3. adds a udev rule so the `input` group can use `/dev/uinput`,
+4. adds your user to the `input` group.
+
+**Log out and log back in** (or reboot) so the new group takes effect, then run:
 
 ```
-sudo snap install keep-presence
-```
-
-<a href="https://snapcraft.io/keep-presence" target="_blank">
-  <img alt="Get it from the Snap Store"
-       src="https://snapcraft.io/static/images/badges/en/snap-store-black.svg"
-       align="center"
-       height="50">
-</a>
-
-### Run
-
-```
-keep-presence
-```
-
-# Manual installation
-
-```
-git clone https://github.com/carrot69/keep-presence.git
-
-cd keep-presence
-
-python3 -m pip install pynput
-
 python3 src/keep-presence.py
 ```
 
@@ -79,7 +66,7 @@ python3 src/keep-presence.py
 
 -p PIXELS, --pixels PIXELS        Set how many pixels the mouse should move. Default 1.
 
--c, --circular                    Move mouse in a circle. Default move diagonally.
+-c, --circular                    Move mouse in a circle. Default move diagonally (and back).
 
 -m MODE, --mode MODE              Available options: keyboard, mouse, both (mouse & keyboard) and scroll. 
                                   Default is mouse. 
@@ -88,7 +75,7 @@ python3 src/keep-presence.py
                                   If mouse is selected, the program will move the mouse. 
                                   If both is selected, the program will do both actions.
 
--r RANDOM RANDOM, --random RANDOM RANDOM
+-r START STOP, --random START STOP
                                   Usage: two numbers (ex. -r 3 10). Execute actions based on a 
                                   random interval between start and stop seconds. 
                                   Note: Overwrites the seconds argument.
@@ -99,7 +86,14 @@ python3 src/keep-presence.py
 
 ### Does it work on Wayland?
 
-No, currently the program doesn't support Wayland due to limitations in the underlying library (pynput). We're actively looking for solutions and will update this FAQ if/when Wayland support is available. You can track progress on the GitHub issue: [GitHub issue](https://github.com/carrot69/keep-presence/issues/2)
+Yes. It uses `evdev`/`uinput` instead of pynput, so it does not depend on X11 at all and works the same
+on Wayland and X11 sessions. See [How it works](#how-it-works).
+
+### Is reading /dev/input safe?
+
+Being in the `input` group lets programs you run read raw input devices. keep-presence only uses the
+event timestamps to know whether you are active, but any other program running as your user gets the same
+access. If that is a concern on a shared machine, undo it with `sudo gpasswd -d $USER input`.
 
 ### How can I stop the program after a certain amount of time?
 
@@ -108,24 +102,23 @@ Linux offers the timeout command, which allows you to set a maximum runtime for 
 Example:
 
 ```
-timeout 30s keep-presence
+timeout 30s python3 src/keep-presence.py
 ```
 
 ### Launch Keep-Presence on Startup:
 
-1. GNOME: Open "Startup Applications Preferences" (search for it in Activities).
-2. KDE Plasma: Search for "Startup Applications" in the Kickoff menu.
-3. Click "Add" to create a new entry.
-4. In the "Command" field, enter the command to run keep-presence with your desired options. Here's just an example:
-5. `keep-presence --circular --seconds 180 --pixels 1`
-6. Change the command to fit your needs.
+1. KDE Plasma: open *System Settings → Autostart*.
+2. Click *Add… → Add Application…* or *Add Login Script…*.
+3. Use a command such as `python3 /path/to/keep-presence-wayland/src/keep-presence.py --circular --seconds 180 --pixels 1`.
+4. Change the command to fit your needs.
 
 **Using Systemd:**
 
-Alternatively, you can use Systemd to manage Keep-Presence as a startup service. Refer to the official Systemd documentation for detailed instructions on how to set this up.
+Alternatively, you can use a systemd **user** service (`~/.config/systemd/user/keep-presence.service`)
+and enable it with `systemctl --user enable --now keep-presence`.
 
 # Supporting the project:
 
-If you've found Keep Presence to be helpful, you can buy me a coffee, thanks!
+If you've found Keep Presence to be helpful, you can buy the original author a coffee, thanks!
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/keep_presence)
