@@ -7,7 +7,7 @@ with open('requirements.txt') as f:
 
 setup(
   name='keep-presence',
-  version='1.0.6',
+  version='2.0.0',
   install_requires=install_requires,
   scripts=[
     'keep-presence.py',
